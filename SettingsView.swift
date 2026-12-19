@@ -11,6 +11,7 @@ let accessibilitySettingsURL = URL(string: "x-apple.systempreferences:com.apple.
 final class AppState: ObservableObject {
     @Published var hasAccessibility = AXIsProcessTrusted()
     @Published var isWatching = false
+    @Published var lastClick = "No Dock icon clicks yet."
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var loginItemNeedsApproval = SMAppService.mainApp.status == .requiresApproval
 
@@ -216,6 +217,13 @@ struct SettingsForm: View {
                         Button("Restart Dock Minimize", action: restart)
                     }
                 }
+            }
+
+            Section("Last Dock click") {
+                Text(state.lastClick)
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Section {

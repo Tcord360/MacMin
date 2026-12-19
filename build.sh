@@ -9,6 +9,15 @@ rm -rf "$APP" build DockMinimize.dmg
 mkdir -p build "$APP/Contents/MacOS"
 cp Info.plist "$APP/Contents/Info.plist"
 
+# App icon: AppIcon.png (1024×1024) -> AppIcon.icns
+mkdir -p "$APP/Contents/Resources" build/AppIcon.iconset
+for size in 16 32 128 256 512; do
+    sips -z $size $size AppIcon.png --out "build/AppIcon.iconset/icon_${size}x${size}.png" >/dev/null
+    double=$((size * 2))
+    sips -z $double $double AppIcon.png --out "build/AppIcon.iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns build/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
+
 for arch in arm64 x86_64; do
     swiftc -O -swift-version 5 \
         -target "$arch-apple-macos13.0" \
