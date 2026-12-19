@@ -12,13 +12,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let updater = Updater()
     var updateItem: NSMenuItem!
     var updateObserver: Any?
-    var statusItem: NSStatusItem!
+    var statusItem: NSStatusItem?
+    var menu: NSMenu!
+    private var lastShowIcon: Bool?
+    private var lastEnabled: Bool?
     var statusLine: NSMenuItem!
     var enabledItem: NSMenuItem!
     var settingsWindow: NSWindow?
     var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if handOffToOtherInstance() { return }
         Prefs.register()
         setUpMenu()
 
@@ -51,7 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            self?.applyPrefs()
+            // Apply after the current change (e.g. a SwiftUI toggle) has finished.
+            DispatchQueue.main.async { self?.applyPrefs() }
         }
         applyPrefs()
     }
@@ -67,33 +72,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusLine()
     }
 
-    private var applyingPrefs = false
-
     func applyPrefs() {
-        // Changing the status item's visibility writes to UserDefaults itself, which posts
-        // another change notification. Only touch it when it differs, and never re-enter.
-        guard !applyingPrefs else { return }
-        applyingPrefs = true
-        defer { applyingPrefs = false }
-
+        // Only react to the values we care about, and only when they actually change.
         let defaults = UserDefaults.standard
         let showIcon = defaults.bool(forKey: Prefs.showMenuBarIcon)
-        if statusItem.isVisible != showIcon { statusItem.isVisible = showIcon }
-        let enabledState: NSControl.StateValue = defaults.bool(forKey: Prefs.enabled) ? .on : .off
-        if enabledItem.state != enabledState { enabledItem.state = enabledState }
+        if showIcon != lastShowIcon {
+            lastShowIcon = showIcon
+            setStatusItemShown(showIcon)
+        }
+        let enabled = defaults.bool(forKey: Prefs.enabled)
+        if enabled != lastEnabled {
+            lastEnabled = enabled
+            enabledItem.state = enabled ? .on : .off
+        }
         updateStatusLine()
+    }
+
+    /// Adds or removes the menu bar icon (rather than toggling its visibility in place).
+    func setStatusItemShown(_ shown: Bool) {
+        if shown {
+            guard statusItem == nil else { return }
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.autosaveName = "DockMinimizeMenuIcon"
+            item.isVisible = true
+            item.button?.image = NSImage(systemSymbolName: "dock.arrow.down.rectangle",
+                                         accessibilityDescription: "Dock Minimize")
+            item.menu = menu
+            statusItem = item
+        } else if let item = statusItem {
+            statusItem = nil
+            NSStatusBar.system.removeStatusItem(item)
+        }
+    }
+
+    /// If another copy of Dock Minimize is already running, the newest build keeps running.
+    /// Returns true if this copy is quitting.
+    func handOffToOtherInstance() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != getpid() }
+        guard let other = others.first else { return false }
+
+        func build(of url: URL?) -> Int {
+            guard let url = url,
+                  let value = Bundle(url: url)?.infoDictionary?["CFBundleVersion"] as? String else { return 0 }
+            return Int(value) ?? 0
+        }
+        let myBuild = build(of: Bundle.main.bundleURL)
+
+        if build(of: other.bundleURL) < myBuild {
+            // The other copy is older: ask it to quit and carry on.
+            others.forEach { $0.terminate() }
+            return false
+        }
+
+        // The other copy is the same or newer: bring up its Settings and quit this one.
+        if let url = other.bundleURL {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, _ in
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+        } else {
+            NSApp.terminate(nil)
+        }
+        return true
     }
 
     // MARK: Menu bar
 
     func setUpMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "dock.arrow.down.rectangle",
-                                   accessibilityDescription: "Dock Minimize")
-        }
-
-        let menu = NSMenu()
+        menu = NSMenu()
         menu.delegate = self
 
         statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
@@ -117,7 +164,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Dock Minimize",
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        statusItem.menu = menu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
