@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -21,3 +24,12 @@ jobs:
           path: |
             DockMinimize.dmg
             DockMinimize-app.zip
+      - name: Publish as the "latest" release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest DockMinimize.dmg DockMinimize-app.zip \
+            --title "Dock Minimize (latest build)" \
+            --notes "Built from ${GITHUB_SHA::7}. Download DockMinimize.dmg, open it and drag Dock Minimize to Applications."
