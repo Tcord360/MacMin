@@ -11,7 +11,7 @@ Click it again and they come back, as usual.
 4. When macOS asks, turn it on under **System Settings › Privacy & Security › Accessibility**.
    It starts working a couple of seconds after you allow it, no relaunch needed.
 
-A small Dock-shaped icon appears in the menu bar with **Enabled**, **Launch at Login** and **Quit**.
+A small Dock-shaped icon appears in the menu bar. Its **Settings…** window guides you through the Accessibility permission, then lets you pick what a click does, launch at login, and hide the menu bar icon (open the app again from Applications to get back to Settings).
 
 ## Notes
 
