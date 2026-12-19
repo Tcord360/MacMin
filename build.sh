@@ -8,6 +8,9 @@ APP="Dock Minimize.app"
 rm -rf "$APP" build DockMinimize.dmg
 mkdir -p build "$APP/Contents/MacOS"
 cp Info.plist "$APP/Contents/Info.plist"
+if [ -n "${BUILD_NUMBER:-}" ]; then
+    plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$APP/Contents/Info.plist"
+fi
 
 # App icon: AppIcon.png (1024×1024) -> AppIcon.icns
 mkdir -p "$APP/Contents/Resources" build/AppIcon.iconset
@@ -22,11 +25,19 @@ for arch in arm64 x86_64; do
     swiftc -O -swift-version 5 \
         -target "$arch-apple-macos13.0" \
         -framework Cocoa -framework SwiftUI -framework ApplicationServices -framework ServiceManagement \
-        main.swift Minimizer.swift SettingsView.swift -o "build/DockMinimize-$arch"
+        main.swift Minimizer.swift SettingsView.swift Updater.swift -o "build/DockMinimize-$arch"
 done
 lipo -create -output "$APP/Contents/MacOS/DockMinimize" build/DockMinimize-arm64 build/DockMinimize-x86_64
 
-codesign --force --sign - "$APP"
+# Sign with the stable certificate when CI provides one (keeps the Accessibility permission
+# across updates); otherwise ad-hoc.
+if [ -n "${SIGN_IDENTITY:-}" ] && codesign --force --sign "$SIGN_IDENTITY" ${SIGN_KEYCHAIN:+--keychain "$SIGN_KEYCHAIN"} "$APP"; then
+    echo "Signed with certificate $SIGN_IDENTITY"
+else
+    [ -n "${SIGN_IDENTITY:-}" ] && echo "::warning::Certificate signing failed, falling back to ad-hoc"
+    codesign --force --sign - "$APP"
+fi
+codesign -d -r- "$APP" 2>&1 | grep designated || true
 
 # Disk image with a drag-to-Applications shortcut
 mkdir -p build/dmg

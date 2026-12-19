@@ -4,10 +4,14 @@
 import Cocoa
 import SwiftUI
 import ApplicationServices
+import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let minimizer = DockMinimizer()
     let state = AppState()
+    let updater = Updater()
+    var updateItem: NSMenuItem!
+    var updateObserver: Any?
     var statusItem: NSStatusItem!
     var statusLine: NSMenuItem!
     var enabledItem: NSMenuItem!
@@ -33,6 +37,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showSettings()
         }
 
+        updateObserver = updater.$state.sink { [weak self] newState in
+            guard let item = self?.updateItem else { return }
+            if case .available(let remote) = newState {
+                item.title = "Update to \(remote.version) available…"
+                item.isHidden = false
+            } else {
+                item.isHidden = true
+            }
+        }
+        Task { await updater.check() }
+
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -52,10 +67,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatusLine()
     }
 
+    private var applyingPrefs = false
+
     func applyPrefs() {
+        // Changing the status item's visibility writes to UserDefaults itself, which posts
+        // another change notification. Only touch it when it differs, and never re-enter.
+        guard !applyingPrefs else { return }
+        applyingPrefs = true
+        defer { applyingPrefs = false }
+
         let defaults = UserDefaults.standard
-        statusItem.isVisible = defaults.bool(forKey: Prefs.showMenuBarIcon)
-        enabledItem.state = defaults.bool(forKey: Prefs.enabled) ? .on : .off
+        let showIcon = defaults.bool(forKey: Prefs.showMenuBarIcon)
+        if statusItem.isVisible != showIcon { statusItem.isVisible = showIcon }
+        let enabledState: NSControl.StateValue = defaults.bool(forKey: Prefs.enabled) ? .on : .off
+        if enabledItem.state != enabledState { enabledItem.state = enabledState }
         updateStatusLine()
     }
 
@@ -78,6 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         enabledItem = NSMenuItem(title: "Enabled", action: #selector(toggleEnabled), keyEquivalent: "")
         enabledItem.target = self
         menu.addItem(enabledItem)
+
+        updateItem = NSMenuItem(title: "Update available…", action: #selector(openSettings), keyEquivalent: "")
+        updateItem.target = self
+        updateItem.isHidden = true
+        menu.addItem(updateItem)
 
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -150,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func showSettings() {
         if settingsWindow == nil {
-            let view = SettingsView(state: state, restart: { [weak self] in self?.restart() })
+            let view = SettingsView(state: state, updater: updater, restart: { [weak self] in self?.restart() })
             let host = NSHostingController(rootView: view)
             let window = NSWindow(contentViewController: host)
             window.title = "Dock Minimize Settings"

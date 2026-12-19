@@ -53,23 +53,98 @@ final class AppState: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var updater: Updater
     var restart: () -> Void
 
     var body: some View {
         Group {
             if state.hasAccessibility {
-                SettingsForm(state: state, restart: restart)
+                SettingsForm(state: state, updater: updater, restart: restart)
             } else {
-                PermissionGuide(restart: restart)
+                PermissionGuide(updater: updater, restart: restart)
             }
         }
-        .frame(width: 500, height: 600)
+        .frame(width: 500, height: 680)
+        .task { await updater.check() }
+    }
+}
+
+// MARK: - Header with version and update button
+
+struct UpdateHeader: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Dock Minimize").font(.title2.bold())
+                    Text("Version \(updater.currentVersion) (build \(updater.currentBuild))")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            switch updater.state {
+            case .available(let remote):
+                Button {
+                    Task { await updater.install() }
+                } label: {
+                    Label("Update to \(remote.version)", systemImage: "arrow.down.circle.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                Text("Downloads, installs and reopens by itself. Your settings are kept.")
+                    .font(.caption).foregroundStyle(.secondary)
+            case .checking:
+                bigStatus("Checking for updates…")
+            case .downloading:
+                bigStatus("Downloading update…")
+            case .installing:
+                bigStatus("Installing and reopening…")
+            case .failed(let message):
+                checkButton("Try Again")
+                Text(message)
+                    .font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .upToDate:
+                checkButton("Check for Updates")
+                Label("You're on the latest version.", systemImage: "checkmark.circle.fill")
+                    .font(.caption).foregroundStyle(.green)
+            case .idle:
+                checkButton("Check for Updates")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func checkButton(_ title: String) -> some View {
+        Button {
+            Task { await updater.check() }
+        } label: {
+            Label(title, systemImage: "arrow.triangle.2.circlepath")
+                .frame(maxWidth: .infinity)
+        }
+        .controlSize(.large)
+    }
+
+    private func bigStatus(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(text)
+        }
+        .frame(maxWidth: .infinity, minHeight: 28)
     }
 }
 
 // MARK: - Permission guide
 
 struct PermissionGuide: View {
+    @ObservedObject var updater: Updater
     var restart: () -> Void
     @State private var showTroubleshooting = false
 
@@ -126,6 +201,8 @@ struct PermissionGuide: View {
             }
 
             Spacer()
+            Divider()
+            UpdateHeader(updater: updater)
         }
         .padding(28)
     }
@@ -152,6 +229,7 @@ struct Step: View {
 
 struct SettingsForm: View {
     @ObservedObject var state: AppState
+    @ObservedObject var updater: Updater
     var restart: () -> Void
 
     @AppStorage(Prefs.enabled) private var enabled = true
@@ -159,12 +237,12 @@ struct SettingsForm: View {
     @AppStorage(Prefs.action) private var action = ClickAction.minimizeAll.rawValue
     @AppStorage(Prefs.modifierBypass) private var modifierBypass = true
 
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-    }
-
     var body: some View {
         Form {
+            Section {
+                UpdateHeader(updater: updater)
+            }
+
             Section("General") {
                 Toggle("Enabled", isOn: $enabled)
                 Toggle("Launch at login", isOn: Binding(
@@ -228,7 +306,6 @@ struct SettingsForm: View {
 
             Section {
                 HStack {
-                    Text("Dock Minimize \(version)").foregroundStyle(.secondary)
                     Spacer()
                     Button("Quit Dock Minimize") { NSApp.terminate(nil) }
                 }

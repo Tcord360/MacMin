@@ -10,26 +10,54 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    env:
+      SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up signing certificate
+        if: env.SIGNING_P12 != ''
+        run: |
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p ci "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p ci "$KC"
+          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" login.keychain-db
+          security find-identity -p codesigning "$KC" || true
+          echo "SIGN_IDENTITY=EB28797971429AB38A8FD737DED8AEF123ED5E12" >> "$GITHUB_ENV"
+          echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+
       - name: Build app and DMG
         run: |
           swift --version
           chmod +x build.sh
           ./build.sh
           ditto -c -k --keepParent "Dock Minimize.app" DockMinimize-app.zip
+          PLIST="Dock Minimize.app/Contents/Info.plist"
+          V=$(plutil -extract CFBundleShortVersionString raw "$PLIST")
+          B=$(plutil -extract CFBundleVersion raw "$PLIST")
+          printf '{"version":"%s","build":%s}\n' "$V" "$B" > version.json
+          cat version.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: DockMinimize
           path: |
             DockMinimize.dmg
             DockMinimize-app.zip
+            version.json
+
       - name: Publish as the "latest" release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest DockMinimize.dmg DockMinimize-app.zip \
+          gh release create latest DockMinimize.dmg DockMinimize-app.zip version.json \
             --title "Dock Minimize (latest build)" \
-            --notes "Built from ${GITHUB_SHA::7}. Download DockMinimize.dmg, open it and drag Dock Minimize to Applications."
+            --notes "Build ${BUILD_NUMBER} from ${GITHUB_SHA::7}. Download DockMinimize.dmg, open it and drag Dock Minimize to Applications. Already installed? Use the Update button in Settings."
