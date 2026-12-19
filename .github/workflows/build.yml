@@ -1,0 +1,23 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build app and DMG
+        run: |
+          swift --version
+          chmod +x build.sh
+          ./build.sh
+          ditto -c -k --keepParent "Dock Minimize.app" DockMinimize-app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DockMinimize
+          path: |
+            DockMinimize.dmg
+            DockMinimize-app.zip
