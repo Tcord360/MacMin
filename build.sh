@@ -35,7 +35,9 @@ if [ -n "${SIGN_IDENTITY:-}" ] && codesign --force --sign "$SIGN_IDENTITY" ${SIG
     echo "Signed with certificate $SIGN_IDENTITY"
 else
     [ -n "${SIGN_IDENTITY:-}" ] && echo "::warning::Certificate signing failed, falling back to ad-hoc"
-    codesign --force --sign - "$APP"
+    # Ad-hoc, but with a fixed designated requirement (bundle identifier) instead of the
+    # default per-build hash, so macOS sees every build as the same app and keeps its permissions.
+    codesign --force --sign - --requirements '=designated => identifier "local.dockminimize"' "$APP"
 fi
 codesign -d -r- "$APP" 2>&1 | grep designated || true
 
