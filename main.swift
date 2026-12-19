@@ -89,7 +89,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func setUpMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
-            button.image = AppDelegate.menuBarIcon()
+            button.image = NSImage(systemSymbolName: "dock.arrow.down.rectangle",
+                                   accessibilityDescription: "Dock Minimize")
         }
 
         let menu = NSMenu()
@@ -117,38 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Quit Dock Minimize",
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
-    }
-
-    /// A window dropping into the Dock, drawn as a template image so it matches the menu bar.
-    static func menuBarIcon() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-            NSColor.black.set()
-
-            // Window with a filled title bar
-            let windowRect = NSRect(x: 3, y: 1.75, width: 12, height: 8.5)
-            let window = NSBezierPath(roundedRect: windowRect, xRadius: 2, yRadius: 2)
-            window.lineWidth = 1.5
-            window.stroke()
-            NSGraphicsContext.saveGraphicsState()
-            window.addClip()
-            NSBezierPath.fill(NSRect(x: windowRect.minX, y: windowRect.minY, width: windowRect.width, height: 2.75))
-            NSGraphicsContext.restoreGraphicsState()
-
-            // Arrow down into the Dock
-            let arrow = NSBezierPath()
-            arrow.move(to: NSPoint(x: 6.25, y: 11.75))
-            arrow.line(to: NSPoint(x: 11.75, y: 11.75))
-            arrow.line(to: NSPoint(x: 9, y: 14.5))
-            arrow.close()
-            arrow.fill()
-
-            // Dock bar
-            NSBezierPath(roundedRect: NSRect(x: 1.5, y: 15.25, width: 15, height: 2), xRadius: 1, yRadius: 1).fill()
-            return true
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = "Dock Minimize"
-        return image
     }
 
     func menuWillOpen(_ menu: NSMenu) {

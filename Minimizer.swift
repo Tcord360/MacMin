@@ -59,30 +59,11 @@ final class DockMinimizer {
     private var tap: CFMachPort?
     private var swallowingClick = false
     private let systemWide = AXUIElementCreateSystemWide()
-    private var activationObserver: NSObjectProtocol?
 
     /// Called on the main queue with a short description of what happened on each Dock icon click.
     var onDiagnostic: ((String) -> Void)?
 
     var isRunning: Bool { tap != nil }
-
-    init() {
-        // Electron apps (Discord, Slack, VS Code…) only expose their windows to Accessibility
-        // once asked. Ask as soon as an app comes to the front, so it's ready before the click.
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { note in
-            if let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
-                DockMinimizer.enableManualAccessibility(app.processIdentifier)
-            }
-        }
-    }
-
-    static func enableManualAccessibility(_ pid: pid_t) {
-        let element = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(element, 0.5)
-        AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-    }
 
     private func report(_ message: String) {
         DispatchQueue.main.async { [weak self] in self?.onDiagnostic?(message) }
