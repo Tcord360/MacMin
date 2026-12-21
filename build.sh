@@ -25,7 +25,7 @@ for arch in arm64 x86_64; do
     swiftc -O -swift-version 5 \
         -target "$arch-apple-macos13.0" \
         -framework Cocoa -framework SwiftUI -framework ApplicationServices -framework ServiceManagement \
-        main.swift Minimizer.swift SettingsView.swift Updater.swift -o "build/DockMinimize-$arch"
+        main.swift AppDefaults.swift Minimizer.swift SettingsView.swift Updater.swift -o "build/DockMinimize-$arch"
 done
 lipo -create -output "$APP/Contents/MacOS/DockMinimize" build/DockMinimize-arm64 build/DockMinimize-x86_64
 

@@ -24,6 +24,11 @@ final class AppState: ObservableObject {
         }
     }
 
+    func stopMonitoring() {
+        timer?.invalidate()
+        timer = nil
+    }
+
     func refresh() {
         let trusted = AXIsProcessTrusted()
         if trusted != hasAccessibility {
@@ -55,17 +60,19 @@ struct SettingsView: View {
     @ObservedObject var state: AppState
     @ObservedObject var updater: Updater
     var restart: () -> Void
+    /// Shown as a page in MacMod's Settings: no update header, login or menu bar rows (MacMod's has its own).
+    var embedded = false
 
     var body: some View {
         Group {
             if state.hasAccessibility {
-                SettingsForm(state: state, updater: updater, restart: restart)
+                SettingsForm(state: state, updater: updater, restart: restart, embedded: embedded)
             } else {
-                PermissionGuide(updater: updater, restart: restart)
+                PermissionGuide(updater: updater, restart: restart, embedded: embedded)
             }
         }
-        .frame(width: 500, height: 680)
-        .task { await updater.check() }
+        .frame(width: embedded ? 520 : 500, height: embedded ? 560 : 680)
+        .task { if !embedded { await updater.check() } }
     }
 }
 
@@ -146,6 +153,8 @@ struct UpdateHeader: View {
 struct PermissionGuide: View {
     @ObservedObject var updater: Updater
     var restart: () -> Void
+    var embedded = false
+    private var appName: String { AppDefaults.appName }
     @State private var showTroubleshooting = false
 
     var body: some View {
@@ -157,7 +166,7 @@ struct PermissionGuide: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Allow Accessibility access")
                         .font(.title2.bold())
-                    Text("Dock Minimize needs it to see which Dock icon you clicked and to minimize that app's windows. Nothing leaves your Mac.")
+                    Text("\(appName) needs it to see which Dock icon you clicked and to minimize that app's windows. Nothing leaves your Mac.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -165,8 +174,8 @@ struct PermissionGuide: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 Step(number: 1, text: "Click **Open Accessibility Settings** below.")
-                Step(number: 2, text: "Find **Dock Minimize** in the list and switch it **on**. You may need to enter your password.")
-                Step(number: 3, text: "Not in the list? Click **+** at the bottom, choose **Dock Minimize** in Applications and click Open. You can also drag the app into the list (use **Show App in Finder**).")
+                Step(number: 2, text: "Find **\(appName)** in the list and switch it **on**. You may need to enter your password.")
+                Step(number: 3, text: "Not in the list? Click **+** at the bottom, choose **\(appName)** in Applications and click Open. You can also drag the app into the list (use **Show App in Finder**).")
                 Step(number: 4, text: "Come back here. This window switches to the settings by itself once access is allowed.")
             }
 
@@ -192,17 +201,19 @@ struct PermissionGuide: View {
 
             DisclosureGroup("It's already switched on, but this still says waiting", isExpanded: $showTroubleshooting) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("This happens after installing a new version: macOS still remembers the old copy. Select **Dock Minimize** in the list, click **–** to remove it, then add it again with **+** and switch it on.")
+                    Text("This happens after installing a new version: macOS still remembers the old copy. Select **\(appName)** in the list, click **–** to remove it, then add it again with **+** and switch it on.")
                         .fixedSize(horizontal: false, vertical: true)
                     Text("If it still doesn't switch over, restart the app:")
-                    Button("Restart Dock Minimize", action: restart)
+                    Button("Restart \(appName)", action: restart)
                 }
                 .padding(.top, 6)
             }
 
             Spacer()
-            Divider()
-            UpdateHeader(updater: updater)
+            if !embedded {
+                Divider()
+                UpdateHeader(updater: updater)
+            }
         }
         .padding(28)
     }
@@ -231,18 +242,26 @@ struct SettingsForm: View {
     @ObservedObject var state: AppState
     @ObservedObject var updater: Updater
     var restart: () -> Void
+    var embedded = false
 
-    @AppStorage(Prefs.enabled) private var enabled = true
-    @AppStorage(Prefs.showMenuBarIcon) private var showMenuBarIcon = true
-    @AppStorage(Prefs.action) private var action = ClickAction.minimizeAll.rawValue
-    @AppStorage(Prefs.modifierBypass) private var modifierBypass = true
+    @AppStorage(Prefs.enabled, store: AppDefaults.store) private var enabled = true
+    @AppStorage(Prefs.showMenuBarIcon, store: AppDefaults.store) private var showMenuBarIcon = true
+    @AppStorage(Prefs.action, store: AppDefaults.store) private var action = ClickAction.minimizeAll.rawValue
+    @AppStorage(Prefs.modifierBypass, store: AppDefaults.store) private var modifierBypass = true
 
     var body: some View {
         Form {
-            Section {
-                UpdateHeader(updater: updater)
+            if !embedded {
+                Section {
+                    UpdateHeader(updater: updater)
+                }
             }
 
+            if embedded {
+                Section {
+                    Toggle("Enabled", isOn: $enabled)
+                }
+            } else {
             Section("General") {
                 Toggle("Enabled", isOn: $enabled)
                 Toggle("Launch at login", isOn: Binding(
@@ -260,6 +279,7 @@ struct SettingsForm: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
             }
 
             Section("When you click the active app's Dock icon") {
@@ -292,7 +312,7 @@ struct SettingsForm: View {
                     }
                     Spacer()
                     if !state.isWatching {
-                        Button("Restart Dock Minimize", action: restart)
+                        Button("Restart \(AppDefaults.appName)", action: restart)
                     }
                 }
             }
@@ -304,10 +324,12 @@ struct SettingsForm: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Quit Dock Minimize") { NSApp.terminate(nil) }
+            if !embedded {
+                Section {
+                    HStack {
+                        Spacer()
+                        Button("Quit Dock Minimize") { NSApp.terminate(nil) }
+                    }
                 }
             }
         }

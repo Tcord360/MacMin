@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applyPrefs() {
         // Only react to the values we care about, and only when they actually change.
-        let defaults = UserDefaults.standard
+        let defaults = AppDefaults.store
         let showIcon = defaults.bool(forKey: Prefs.showMenuBarIcon)
         if showIcon != lastShowIcon {
             lastShowIcon = showIcon
@@ -178,12 +178,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if !minimizer.isRunning {
             statusLine.title = "Not running — open Settings"
         } else {
-            statusLine.title = UserDefaults.standard.bool(forKey: Prefs.enabled) ? "Active" : "Paused"
+            statusLine.title = AppDefaults.store.bool(forKey: Prefs.enabled) ? "Active" : "Paused"
         }
     }
 
     @objc func toggleEnabled() {
-        let defaults = UserDefaults.standard
+        let defaults = AppDefaults.store
         defaults.set(!defaults.bool(forKey: Prefs.enabled), forKey: Prefs.enabled)
     }
 

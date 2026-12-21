@@ -12,7 +12,7 @@ enum Prefs {
     static let modifierBypass = "modifierBypass"
 
     static func register() {
-        UserDefaults.standard.register(defaults: [
+        AppDefaults.store.register(defaults: [
             enabled: true,
             showMenuBarIcon: true,
             action: ClickAction.minimizeAll.rawValue,
@@ -21,7 +21,7 @@ enum Prefs {
     }
 
     static var currentAction: ClickAction {
-        ClickAction(rawValue: UserDefaults.standard.string(forKey: action) ?? "") ?? .minimizeAll
+        ClickAction(rawValue: AppDefaults.store.string(forKey: action) ?? "") ?? .minimizeAll
     }
 }
 
@@ -57,6 +57,7 @@ func normalizedPath(_ url: URL) -> String {
 
 final class DockMinimizer {
     private var tap: CFMachPort?
+    private var tapSource: CFRunLoopSource?
     private var swallowingClick = false
     private let systemWide = AXUIElementCreateSystemWide()
 
@@ -93,8 +94,20 @@ final class DockMinimizer {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: newTap, enable: true)
         tap = newTap
+        tapSource = source
         AXUIElementSetMessagingTimeout(systemWide, 0.3)
         return true
+    }
+
+    /// Removes the click watcher (used when the MacMod's plug-in is turned off).
+    func stop() {
+        guard let tap = tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        if let source = tapSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        CFMachPortInvalidate(tap)
+        self.tap = nil
+        tapSource = nil
+        swallowingClick = false
     }
 
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -103,7 +116,7 @@ final class DockMinimizer {
             if let tap = tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .leftMouseDown:
             swallowingClick = false
-            if UserDefaults.standard.bool(forKey: Prefs.enabled) && actOnOwnDockIconClick(event) {
+            if AppDefaults.store.bool(forKey: Prefs.enabled) && actOnOwnDockIconClick(event) {
                 swallowingClick = true
                 return nil
             }
@@ -122,7 +135,7 @@ final class DockMinimizer {
 
     /// Returns true if the click was on the frontmost app's Dock icon and we acted on it.
     private func actOnOwnDockIconClick(_ event: CGEvent) -> Bool {
-        if UserDefaults.standard.bool(forKey: Prefs.modifierBypass) {
+        if AppDefaults.store.bool(forKey: Prefs.modifierBypass) {
             let modifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
             if !event.flags.intersection(modifiers).isEmpty { return false }
         }
@@ -178,7 +191,7 @@ final class DockMinimizer {
             } else {
                 let pid = front.processIdentifier
                 DispatchQueue.main.async { DockMinimizer.sendCommandM(to: pid) }
-                report("\(name) didn't list its windows to Accessibility, so Dock Minimize sent it ⌘M instead.")
+                report("\(name) didn't list its windows to Accessibility, so \(AppDefaults.appName) sent it ⌘M instead.")
             }
             return true
         }

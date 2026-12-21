@@ -20,3 +20,10 @@ A small Dock-shaped icon appears in the menu bar. Its **Settings…** window gui
 - Full-screen windows can't be minimized by macOS, so they're skipped.
 - You can't drag the active app's icon out of the Dock while this is enabled (the click is used to minimize). Turn it off in the menu, or switch to another app first.
 - If you rebuild the app, macOS treats it as a new app: remove the old entry in the Accessibility list and allow it again.
+
+## MacMod's plug-in
+
+Dock Minimize is also one of the tools in [MacMod's](https://github.com/Tcord360/MacMods).
+Every push to `main` builds the plug-in (`macmod/build_module.sh`) and publishes it to the `macmod`
+release; MacMod's update button installs it from there, without updating MacMod's itself.
+The plug-in and the app share their settings.
